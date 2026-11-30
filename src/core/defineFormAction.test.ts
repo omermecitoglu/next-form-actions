@@ -59,6 +59,31 @@ describe("defineFormAction", () => {
     expect(output).toEqual({ foo: "REQUIRED" });
   });
 
+  it("should support async refinements", async () => {
+    let checks = 0;
+    const serverAction = defineFormAction({
+      schema: z.object({
+        email: z.string().refine(async email => {
+          checks++;
+          return await Promise.resolve(email !== "taken@example.com");
+        }, { params: { customErrorCode: "taken" } }),
+        age: z.number(),
+        subscribe: z.boolean(),
+      }),
+      action: input => (async () => {
+        return await Promise.resolve({ email: input.email });
+      }),
+    });
+
+    const formData = new FormData();
+    formData.append("email", "taken@example.com");
+    formData.append("age", "30");
+    formData.append("subscribe", "true");
+    const output = await serverAction(null, formData);
+    expect(output).toEqual({ email: "TAKEN" });
+    expect(checks).toBe(1);
+  });
+
   it("should handle display messages", async () => {
     const serverAction = defineFormAction({
       schema: z.object({
