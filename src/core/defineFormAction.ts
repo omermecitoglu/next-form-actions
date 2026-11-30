@@ -1,5 +1,5 @@
 import { bundleErrors } from "./bundleErrors";
-import { solveKnownIssues } from "./solveKnownIssues";
+import { coerceFormInput } from "./coerceFormInput";
 import type { ZodObject, ZodType } from "zod";
 
 /**
@@ -48,7 +48,8 @@ export function defineFormAction<
     const formData = allParams[allParams.length - 1] as FormData;
     const customArgs = allParams.slice(0, allParams.length - 2) as Args;
 
-    const validation = solveKnownIssues(definition.schema, Object.fromEntries(formData.entries()));
+    const input = coerceFormInput(definition.schema.shape, Object.fromEntries(formData.entries()));
+    const validation = await definition.schema.safeParseAsync(input);
     if (!validation.success) {
       return bundleErrors(validation.error.issues);
     }
