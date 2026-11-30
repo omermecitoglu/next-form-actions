@@ -22,6 +22,8 @@ npm install @omer-x/next-form-actions
 
 ## Usage
 
+### Defining an action
+
 ```typescript
 "use server";
 import { defineFormAction, displayMessage } from "@omer-x/next-form-actions";
@@ -31,23 +33,65 @@ import { authMiddleware } from "./middlewares/session";
 export const createUser = defineFormAction({
   middlewares: [authMiddleware],
   schema: z.object({
-    foo: z.string(),
+    name: z.string().min(3),
+    age: z.number(), // "30" from the form is converted to 30
+    tags: z.array(z.string()), // repeated keys (checkbox groups, multi-selects) become arrays
+    email: z.email().refine(
+      async email => !(await emailExists(email)), // async checks are supported
+      { params: { customErrorCode: "taken" } },
+    ),
   }),
-  action: input => (async () => {
-    console.log(input); // { foo: "bar" }
-    try {
-      // try to create a user
-
-      displayMessage("success", "ok!");
-    } catch (error) {
-      if (error === "BAD_REQUEST") {
-        displayMessage("warning", "you are doing something wrong");
-      }
-      displayMessage("error", "unknown error");
+  action: input => (async (teamId: string) => {
+    if (await isTeamFull(teamId)) {
+      displayMessage("error", "TEAM_IS_FULL"); // stops the action with a failure state
     }
+    const user = await insertUser(teamId, input);
+    return { id: user.id }; // becomes the `data` of the success state
   }),
 });
 ```
+
+### Using it in a form
+
+```tsx
+"use client";
+import { useActionState } from "react";
+import { createUser } from "./actions";
+
+export function CreateUserForm({ teamId }: { teamId: string }) {
+  const [state, formAction] = useActionState(createUser.bind(null, teamId), { status: "idle" });
+  // ...
+}
+```
+
+### The action state
+
+Every action resolves to a `FormActionState<Data>`:
+
+```typescript
+// before the first submission
+{ status: "idle" }
+
+// the action returned normally
+{ status: "success", data: { id: "abc123" } }
+
+// validation failed
+{
+  status: "failure",
+  fieldErrors: {
+    name: [{ code: "too_small", params: { minimum: 3, origin: "string" } }],
+    email: [{ code: "taken" }],
+    "tags.1": [{ code: "required" }],
+  },
+}
+
+// displayMessage("error", "TEAM_IS_FULL") was called
+{ status: "failure", fieldErrors: {}, message: { type: "error", text: "TEAM_IS_FULL" } }
+```
+
+- `fieldErrors` keys are full field paths, and each field can have several errors.
+- Error codes are Zod's issue codes (`required`, `too_small`, `too_big`, `invalid_type`, `invalid_value`, `invalid_email`, ...) or the `customErrorCode` of a refinement.
+- `displayMessage` accepts `"error"` and `"warning"`. To signal success, return from the action.
 
 ## License
 
