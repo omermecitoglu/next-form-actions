@@ -2,7 +2,7 @@ import { formDataToObject } from "../utils/formDataToObject";
 import { bundleErrors } from "./bundleErrors";
 import { coerceFormInput } from "./coerceFormInput";
 import { DisplayMessage } from "./displayMessage";
-import type { FormActionState } from "../types";
+import type { FormAction, FormActionState } from "../types";
 import type { ZodObject, ZodType } from "zod";
 
 /**
@@ -24,10 +24,6 @@ type ActionDefinition<Shape extends Record<string, ZodType>, SchemaI, SchemaO, A
   action: (input: SchemaO) => ((...args: [...Args]) => Data | Promise<Data>),
 };
 
-type FormActionParams<Args extends unknown[], Data> = [...Args, previousState: FormActionState<Data>, formData: FormData];
-
-type FormAction<Args extends unknown[], Data> = (...allParams: FormActionParams<Args, Data>) => Promise<FormActionState<Data>>;
-
 /**
  * Defines a type-safe React server action for forms, validating form data with Zod and handling errors internally.
  *
@@ -43,8 +39,8 @@ export function defineFormAction<
   SchemaO,
   Args extends unknown[],
   Data = undefined,
->(definition: ActionDefinition<Shape, SchemaI, SchemaO, Args, Data>): FormAction<Args, Data> {
-  async function handler(...allParams: FormActionParams<Args, Data>): Promise<FormActionState<Data>> {
+>(definition: ActionDefinition<Shape, SchemaI, SchemaO, Args, Data>): FormAction<Data, Args> {
+  async function handler(...allParams: Parameters<FormAction<Data, Args>>): Promise<FormActionState<Data>> {
     if (definition.middlewares) {
       await Promise.all(definition.middlewares.map(middleware => middleware()));
     }
@@ -67,5 +63,5 @@ export function defineFormAction<
       throw error;
     }
   }
-  return handler as FormAction<Args, Data>;
+  return handler as FormAction<Data, Args>;
 }
