@@ -22,6 +22,8 @@ npm install @omer-x/next-form-actions
 
 ## Usage
 
+> Upgrading from v1? See the [migration guide](MIGRATION.md).
+
 ### Defining an action
 
 ```typescript
