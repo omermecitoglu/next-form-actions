@@ -1,3 +1,4 @@
+import { formDataToObject } from "../utils/formDataToObject";
 import { bundleErrors } from "./bundleErrors";
 import { coerceFormInput } from "./coerceFormInput";
 import type { ZodObject, ZodType } from "zod";
@@ -48,7 +49,7 @@ export function defineFormAction<
     const formData = allParams[allParams.length - 1] as FormData;
     const customArgs = allParams.slice(0, allParams.length - 2) as Args;
 
-    const input = coerceFormInput(definition.schema.shape, Object.fromEntries(formData.entries()));
+    const input = coerceFormInput(definition.schema.shape, formDataToObject(formData));
     const validation = await definition.schema.safeParseAsync(input);
     if (!validation.success) {
       return bundleErrors(validation.error.issues);

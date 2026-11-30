@@ -45,6 +45,24 @@ describe("coerceFormInput", () => {
     expect(coerceFormInput(schema.shape, { foo: "1", other: "2" })).toEqual({ foo: 1, other: "2" });
   });
 
+  it("should keep every value of an array field and convert each one", () => {
+    const schema = z.object({
+      tags: z.array(z.string()),
+      ids: z.array(z.number()).optional(),
+    });
+    expect(coerceFormInput(schema.shape, { tags: ["a", "b"], ids: ["1", "2"] })).toEqual({ tags: ["a", "b"], ids: [1, 2] });
+  });
+
+  it("should wrap a single value of an array field into an array", () => {
+    const schema = z.object({ tags: z.array(z.string()) });
+    expect(coerceFormInput(schema.shape, { tags: "a" })).toEqual({ tags: ["a"] });
+  });
+
+  it("should keep the last value of a repeated single-value field", () => {
+    const schema = z.object({ agreed: z.boolean(), name: z.string() });
+    expect(coerceFormInput(schema.shape, { agreed: ["false", "true"], name: ["a", "b"] })).toEqual({ agreed: true, name: "b" });
+  });
+
   it("should not touch missing values", () => {
     const schema = z.object({ foo: z.number().optional() });
     expect(coerceFormInput(schema.shape, {})).toEqual({});
