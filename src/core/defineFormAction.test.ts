@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import z from "zod";
 import { defineFormAction } from "./defineFormAction";
 import { displayMessage } from "./displayMessage";
+import type { FormActionState } from "../types";
+
+const idle = { status: "idle" } as const;
 
 describe("defineFormAction", () => {
-  it("should parse the form data with zod schema", async () => {
+  it("should return the action's result as the success data", async () => {
     const serverAction = defineFormAction({
       schema: z.object({
         foo: z.string(),
@@ -16,8 +19,31 @@ describe("defineFormAction", () => {
 
     const formData = new FormData();
     formData.append("foo", "bar");
-    const output = await serverAction(null, formData);
-    expect(output).toEqual({ foo: "bar" });
+    const output = await serverAction(idle, formData);
+    expect(output).toEqual({ status: "success", data: { foo: "bar" } });
+    expectTypeOf(output).toEqualTypeOf<FormActionState<{ foo: string }>>();
+  });
+
+  it("should return undefined data when the action returns nothing", async () => {
+    const serverAction = defineFormAction({
+      schema: z.object({}),
+      action: () => (async () => {
+        await Promise.resolve();
+      }),
+    });
+
+    const output = await serverAction(idle, new FormData());
+    expect(output).toEqual({ status: "success", data: undefined });
+  });
+
+  it("should pass the bound arguments to the action", async () => {
+    const serverAction = defineFormAction({
+      schema: z.object({}),
+      action: () => ((id: number, label: string) => `${label}-${id}`),
+    });
+
+    const output = await serverAction(7, "item", idle, new FormData());
+    expect(output).toEqual({ status: "success", data: "item-7" });
   });
 
   it("should make sure that all the middlewares did not throw any error", async () => {
@@ -39,14 +65,15 @@ describe("defineFormAction", () => {
 
     const formData = new FormData();
     formData.append("foo", "bar");
-    const output = await serverAction(null, formData);
-    expect(output).toEqual({ foo: "bar" });
+    const output = await serverAction(idle, formData);
+    expect(output).toEqual({ status: "success", data: { foo: "bar" } });
   });
 
-  it("should convert parsing errors into human-readable error codes", async () => {
+  it("should convert parsing errors into field errors", async () => {
     const serverAction = defineFormAction({
       schema: z.object({
         foo: z.string(),
+        bar: z.string().min(3),
       }),
       action: input => (async () => {
         return await Promise.resolve({ ...input });
@@ -54,9 +81,15 @@ describe("defineFormAction", () => {
     });
 
     const formData = new FormData();
-    // formData.append("foo", "bar");
-    const output = await serverAction(null, formData);
-    expect(output).toEqual({ foo: "REQUIRED" });
+    formData.append("bar", "ab");
+    const output = await serverAction(idle, formData);
+    expect(output).toEqual({
+      status: "failure",
+      fieldErrors: {
+        foo: [{ code: "required" }],
+        bar: [{ code: "too_small", params: { minimum: 3, origin: "string" } }],
+      },
+    });
   });
 
   it("should support async refinements", async () => {
@@ -71,7 +104,7 @@ describe("defineFormAction", () => {
         subscribe: z.boolean(),
       }),
       action: input => (async () => {
-        return await Promise.resolve({ email: input.email });
+        return await Promise.resolve({ ...input });
       }),
     });
 
@@ -79,8 +112,8 @@ describe("defineFormAction", () => {
     formData.append("email", "taken@example.com");
     formData.append("age", "30");
     formData.append("subscribe", "true");
-    const output = await serverAction(null, formData);
-    expect(output).toEqual({ email: "TAKEN" });
+    const output = await serverAction(idle, formData);
+    expect(output).toEqual({ status: "failure", fieldErrors: { email: [{ code: "taken" }] } });
     expect(checks).toBe(1);
   });
 
@@ -90,15 +123,15 @@ describe("defineFormAction", () => {
         tags: z.array(z.string()),
       }),
       action: input => (async () => {
-        return await Promise.resolve({ tags: input.tags.join(",") });
+        return await Promise.resolve(input.tags);
       }),
     });
 
     const formData = new FormData();
     formData.append("tags", "a");
     formData.append("tags", "b");
-    const output = await serverAction(null, formData);
-    expect(output).toEqual({ tags: "a,b" });
+    const output = await serverAction(idle, formData);
+    expect(output).toEqual({ status: "success", data: ["a", "b"] });
   });
 
   it("should handle display messages", async () => {
@@ -110,14 +143,18 @@ describe("defineFormAction", () => {
         if (input.foo !== "bar") {
           displayMessage("error", "UNKNOWN_ERROR");
         }
-        displayMessage("success", "OK");
+        return input.foo;
       }),
     });
 
     const formData = new FormData();
     formData.append("foo", "baz");
-    const output = await serverAction(null, formData);
-    expect(output).toEqual({ "[error]": "UNKNOWN_ERROR" });
+    const output = await serverAction(idle, formData);
+    expect(output).toEqual({
+      status: "failure",
+      fieldErrors: {},
+      message: { type: "error", text: "UNKNOWN_ERROR" },
+    });
   });
 
   it("should throw unknown errors", async () => {
@@ -129,12 +166,11 @@ describe("defineFormAction", () => {
         if (input.foo !== "bar") {
           throw new Error("Unknown error");
         }
-        displayMessage("success", "OK");
       }),
     });
 
     const formData = new FormData();
     formData.append("foo", "baz");
-    await expect(serverAction(null, formData)).rejects.toThrow("Unknown error");
+    await expect(serverAction(idle, formData)).rejects.toThrow("Unknown error");
   });
 });

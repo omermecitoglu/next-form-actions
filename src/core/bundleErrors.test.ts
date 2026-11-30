@@ -10,14 +10,31 @@ describe("bundleErrors", () => {
         path: ["username"],
         message: "Some fallback message",
         params: {
-          customErrorCode: "USERNAME_TAKEN",
+          customErrorCode: "username_taken",
         },
       },
     ];
 
-    const result = bundleErrors(issues);
-    expect(result).toEqual({
-      username: "USERNAME_TAKEN",
+    expect(bundleErrors(issues)).toEqual({
+      username: [{ code: "username_taken" }],
+    });
+  });
+
+  it("should keep the other params of a custom issue", () => {
+    const issues: $ZodIssue[] = [
+      {
+        code: "custom",
+        path: ["password"],
+        message: "Some fallback message",
+        params: {
+          customErrorCode: "too_weak",
+          score: 1,
+        },
+      },
+    ];
+
+    expect(bundleErrors(issues)).toEqual({
+      password: [{ code: "too_weak", params: { score: 1 } }],
     });
   });
 
@@ -27,19 +44,16 @@ describe("bundleErrors", () => {
         code: "custom",
         path: ["password"],
         message: "weak_password",
-        params: {
-          someOtherParam: 123,
-        },
+        params: undefined,
       },
     ];
 
-    const result = bundleErrors(issues);
-    expect(result).toEqual({
-      password: "WEAK_PASSWORD",
+    expect(bundleErrors(issues)).toEqual({
+      password: [{ code: "weak_password" }],
     });
   });
 
-  it("should return a formatted string for 'invalid_format' issues", () => {
+  it("should return a formatted code for 'invalid_format' issues", () => {
     const issues: $ZodIssue[] = [
       {
         code: "invalid_format",
@@ -49,13 +63,12 @@ describe("bundleErrors", () => {
       },
     ];
 
-    const result = bundleErrors(issues);
-    expect(result).toEqual({
-      website: "INVALID_URL",
+    expect(bundleErrors(issues)).toEqual({
+      website: [{ code: "invalid_url" }],
     });
   });
 
-  it("should return 'REQUIRED' when an invalid_type issue indicates a missing value", () => {
+  it("should return 'required' when an invalid_type issue indicates a missing value", () => {
     const issues: $ZodIssue[] = [
       {
         code: "invalid_type",
@@ -65,13 +78,12 @@ describe("bundleErrors", () => {
       },
     ];
 
-    const result = bundleErrors(issues);
-    expect(result).toEqual({
-      email: "REQUIRED",
+    expect(bundleErrors(issues)).toEqual({
+      email: [{ code: "required" }],
     });
   });
 
-  it("should return 'INVALID_TYPE' for other type mismatches", () => {
+  it("should return 'invalid_type' with the expected type for other type mismatches", () => {
     const issues: $ZodIssue[] = [
       {
         code: "invalid_type",
@@ -81,94 +93,110 @@ describe("bundleErrors", () => {
       },
     ];
 
-    const result = bundleErrors(issues);
-    expect(result).toEqual({
-      age: "INVALID_TYPE",
+    expect(bundleErrors(issues)).toEqual({
+      age: [{ code: "invalid_type", params: { expected: "number" } }],
     });
   });
 
-  it("should return the issue code directly for 'too_small' and 'too_big'", () => {
+  it("should include the limits of 'too_small' and 'too_big'", () => {
     const issues: $ZodIssue[] = [
       {
         code: "too_small",
         path: ["password"],
         message: "Too short",
-        input: "string",
         origin: "string",
         minimum: 8,
       },
+      {
+        code: "too_big",
+        path: ["age"],
+        message: "Too big",
+        origin: "number",
+        maximum: 120,
+      },
     ];
 
-    const result = bundleErrors(issues);
-    expect(result).toEqual({
-      password: "TOO_SMALL",
+    expect(bundleErrors(issues)).toEqual({
+      password: [{ code: "too_small", params: { minimum: 8, origin: "string" } }],
+      age: [{ code: "too_big", params: { maximum: 120, origin: "number" } }],
     });
   });
 
-  it("should bundle multiple issues into a single record object", () => {
+  it("should include the allowed values of 'invalid_value' and the divisor of 'not_multiple_of'", () => {
     const issues: $ZodIssue[] = [
       {
-        code: "invalid_type",
-        path: ["email"],
-        expected: "string",
-        message: "expected string, received undefined",
+        code: "invalid_value",
+        path: ["role"],
+        values: ["admin", "user"],
+        message: "Invalid option",
       },
+      {
+        code: "not_multiple_of",
+        path: ["quantity"],
+        divisor: 5,
+        message: "Invalid number",
+      },
+    ];
+
+    expect(bundleErrors(issues)).toEqual({
+      role: [{ code: "invalid_value", params: { values: ["admin", "user"] } }],
+      quantity: [{ code: "not_multiple_of", params: { divisor: 5 } }],
+    });
+  });
+
+  it("should return the issue code for other issues", () => {
+    const issues: $ZodIssue[] = [
+      {
+        code: "unrecognized_keys",
+        path: [],
+        keys: ["extra"],
+        message: "Unrecognized key",
+      },
+    ];
+
+    expect(bundleErrors(issues)).toEqual({
+      "": [{ code: "unrecognized_keys" }],
+    });
+  });
+
+  it("should collect several errors of the same field", () => {
+    const issues: $ZodIssue[] = [
       {
         code: "too_small",
         path: ["password"],
         message: "Too short",
-        input: "string",
         origin: "string",
         minimum: 8,
       },
       {
         code: "invalid_format",
-        path: ["website"],
-        format: "url",
-        message: "Invalid url",
+        path: ["password"],
+        format: "regex",
+        pattern: "[0-9]",
+        message: "Invalid string",
       },
     ];
 
-    const result = bundleErrors(issues);
-
-    expect(result).toEqual({
-      email: "REQUIRED",
-      password: "TOO_SMALL",
-      website: "INVALID_URL",
+    expect(bundleErrors(issues)).toEqual({
+      password: [
+        { code: "too_small", params: { minimum: 8, origin: "string" } },
+        { code: "invalid_regex" },
+      ],
     });
   });
 
-  it("should return 'UNKNOWN_ERROR' for unhandled Zod issue codes", () => {
+  it("should key nested errors by their full path", () => {
     const issues: $ZodIssue[] = [
       {
-        // @ts-expect-error 'invalid_enum_value' is not in the switch statement
-        code: "invalid_enum_value",
-        path: ["role"],
-        options: ["admin", "user"],
-        received: "guest",
-        message: "Invalid enum value",
+        code: "invalid_type",
+        path: ["tags", 1],
+        expected: "string",
+        message: "expected string, received undefined",
       },
     ];
 
-    const result = bundleErrors(issues);
-    expect(result).toEqual({
-      role: "UNKNOWN_ERROR",
-    });
-  });
-
-  it("should handle a 'custom' issue where params is undefined", () => {
-    const issues: $ZodIssue[] = [
-      {
-        code: "custom",
-        path: ["account"],
-        message: "generic_custom_error",
-        params: undefined,
-      },
-    ];
-
-    const result = bundleErrors(issues);
-    expect(result).toEqual({
-      account: "GENERIC_CUSTOM_ERROR",
+    expect(bundleErrors(issues)).toEqual({
+      "tags.1": [{ code: "required" }],
     });
   });
 });
