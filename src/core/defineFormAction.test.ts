@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import z from "zod";
 import { defineFormAction } from "./defineFormAction";
 import { displayMessage } from "./displayMessage";
-import type { FormActionState } from "../types";
+import type { FormAction, FormActionState } from "../types";
 
 const idle = { status: "idle" } as const;
 
@@ -44,6 +44,8 @@ describe("defineFormAction", () => {
 
     const output = await serverAction(7, "item", idle, new FormData());
     expect(output).toEqual({ status: "success", data: "item-7" });
+    expectTypeOf(serverAction).toEqualTypeOf<FormAction<string, [id: number, label: string]>>();
+    expectTypeOf(serverAction.bind(null, 7, "item")).toEqualTypeOf<FormAction<string>>();
   });
 
   it("should make sure that all the middlewares did not throw any error", async () => {

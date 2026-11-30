@@ -49,3 +49,11 @@ type FailureState = {
  * Use `{ status: "idle" }` as the initial state.
  */
 export type FormActionState<Data = undefined> = IdleState | SuccessState<Data> | FailureState;
+
+/**
+ * A form action, as returned by `defineFormAction`. With its extra arguments bound
+ * (e.g. `action.bind(null, id)`), it becomes a `FormAction<Data>` that `useActionState` accepts.
+ */
+export type FormAction<Data = undefined, Args extends unknown[] = []> = (
+  ...params: [...Args, previousState: FormActionState<Data>, formData: FormData]
+) => Promise<FormActionState<Data>>;
