@@ -4,6 +4,7 @@ type LooseDef = {
   type: string,
   innerType?: $ZodType,
   in?: $ZodType,
+  element?: $ZodType,
   getter?: () => $ZodType,
 };
 
@@ -41,6 +42,15 @@ function unwrap(schema: $ZodType): $ZodType {
  */
 function coerceValue(schema: $ZodType, value: unknown): unknown {
   const def = unwrap(schema)._zod.def as LooseDef;
+  if (def.type === "array") {
+    if (value === undefined) return value;
+    const items = Array.isArray(value) ? value : [value];
+    return def.element ? items.map(item => coerceValue(def.element as $ZodType, item)) : items;
+  }
+  if (Array.isArray(value)) {
+    // a repeated key on a single-value field: the last value wins, as with Object.fromEntries
+    return coerceValue(schema, value.at(-1));
+  }
   switch (def.type) {
     case "number":
       return typeof value === "string" ? parseFloat(value) : value;

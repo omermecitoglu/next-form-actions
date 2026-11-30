@@ -84,6 +84,23 @@ describe("defineFormAction", () => {
     expect(checks).toBe(1);
   });
 
+  it("should keep repeated form data keys for array fields", async () => {
+    const serverAction = defineFormAction({
+      schema: z.object({
+        tags: z.array(z.string()),
+      }),
+      action: input => (async () => {
+        return await Promise.resolve({ tags: input.tags.join(",") });
+      }),
+    });
+
+    const formData = new FormData();
+    formData.append("tags", "a");
+    formData.append("tags", "b");
+    const output = await serverAction(null, formData);
+    expect(output).toEqual({ tags: "a,b" });
+  });
+
   it("should handle display messages", async () => {
     const serverAction = defineFormAction({
       schema: z.object({
