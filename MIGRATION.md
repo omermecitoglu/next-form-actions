@@ -12,7 +12,7 @@ type FieldError = { code: string, params?: Record<string, unknown> };
 type FormMessage = { type: "error" | "warning", text: string };
 ```
 
-These types are exported, along with `FormAction<Data>` (the signature of a bound action, e.g. for a form component's `action` prop), so you no longer need to declare your own. A prop that only calls the action can be typed `FormAction<unknown>`: it accepts any action, whatever data it returns.
+These types are exported, along with `FormAction<Data>` (the signature of a bound action, e.g. for a form component's `action` prop), so you no longer need to declare your own. A prop that only calls the action can be typed `FormAction<unknown>`: it accepts any action, whatever data it returns. If the component is generic over `Data` (e.g. `<Form<Data>>`), bind the action into a variable first (`const action = createSupplier.bind(null, locale)`). Written inline in the prop, `bind` makes TypeScript infer `Data` as `unknown`.
 
 ## 1. Signal success by returning
 
