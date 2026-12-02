@@ -48,6 +48,32 @@ describe("defineFormAction", () => {
     expectTypeOf(serverAction.bind(null, 7, "item")).toEqualTypeOf<FormAction<string>>();
   });
 
+  it("should be assignable to FormAction<unknown> whatever its data type", () => {
+    const withData = defineFormAction({
+      schema: z.object({}),
+      action: () => (async () => await Promise.resolve("saved" as const)),
+    });
+    const redirecting = defineFormAction({
+      schema: z.object({}),
+      action: () => (async (): Promise<never> => {
+        await Promise.resolve();
+        throw new Error("redirect");
+      }),
+    });
+    const withoutReturn = defineFormAction({
+      schema: z.object({}),
+      action: () => (async () => {
+        await Promise.resolve();
+      }),
+    });
+
+    expectTypeOf(withData).toExtend<FormAction<unknown>>();
+    expectTypeOf(redirecting).toExtend<FormAction<unknown>>();
+    expectTypeOf(withoutReturn).toExtend<FormAction<unknown>>();
+    expectTypeOf(withData).toExtend<FormAction<"saved" | "recreated">>();
+    expectTypeOf(redirecting).toExtend<FormAction<undefined>>();
+  });
+
   it("should make sure that all the middlewares did not throw any error", async () => {
     const authMiddleware = () => {
       const userId = 1 as number;

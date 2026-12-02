@@ -53,7 +53,10 @@ export type FormActionState<Data = undefined> = IdleState | SuccessState<Data> |
 /**
  * A form action, as returned by `defineFormAction`. With its extra arguments bound
  * (e.g. `action.bind(null, id)`), it becomes a `FormAction<Data>` that `useActionState` accepts.
+ *
+ * The action never reads `previousState`, so it is typed as `unknown`. That keeps `Data` only
+ * in the return type, so `FormAction<unknown>` accepts any form action.
  */
 export type FormAction<Data = undefined, Args extends unknown[] = []> = (
-  ...params: [...Args, previousState: FormActionState<Data>, formData: FormData]
+  ...params: [...Args, previousState: unknown, formData: FormData]
 ) => Promise<FormActionState<Data>>;
