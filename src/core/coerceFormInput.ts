@@ -77,6 +77,19 @@ function isEmptyMeaningless(schema: $ZodType): boolean {
   }
 }
 
+// a plain decimal number, like "12", "-0.5", ".5", "1e3"; surrounding whitespace is allowed
+const DECIMAL = /^\s*[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?\s*$/i;
+
+/**
+ * Reads a whole string as a decimal number. Partial numbers ("12abc"), other notations ("0x10", "Infinity") and
+ * localized decimals ("1,5") are left as they are, so the schema can report them.
+ * @param value - The raw form value.
+ * @returns The number, or the original string.
+ */
+function parseDecimal(value: string): number | string {
+  return DECIMAL.test(value) ? Number(value) : value;
+}
+
 /**
  * Converts a single form value to the type its schema expects. Values that can't be converted are left as they are,
  * so the schema can report them. An empty string becomes null (nullable fields) or undefined when the field's type
@@ -103,7 +116,7 @@ function coerceValue(schema: $ZodType, value: unknown): unknown {
   }
   switch (def.type) {
     case "number":
-      return typeof value === "string" ? parseFloat(value) : value;
+      return typeof value === "string" ? parseDecimal(value) : value;
     case "boolean":
       if (value === "true") return true;
       if (value === "false") return false;
