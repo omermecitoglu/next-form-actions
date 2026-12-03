@@ -2,7 +2,7 @@
 
 > **Responsibility Notice:** The responsibility of this file belongs to the agent. The agent should update this file with every new piece of information it learns in the development process by incrementing the "Revision" number. Keep in mind that project-specific instructions cannot take any place in this file because it is portable and may be copied directly to other projects. Always put project-specific rules in `./ai/*.md`.
 
-**Revision:** 8
+**Revision:** 9
 
 ## Token Budget & Collaboration
 
@@ -30,6 +30,12 @@
 5. **Working Across Repositories**:
    - When reading another repository for context (e.g. a consumer of this library), state clearly which repository each finding or proposed change belongs to.
    - Do not plan or design work for another repository without saying so; record such notes on that repository's issue instead.
+
+6. **Collaborating with Other Agents**:
+   - At the start of a task, check which other agents are running (e.g. sessions in other terminal tabs) and which repository each one works in.
+   - If you find a problem in a library this project depends on, and an agent is running in that library's repository, send that agent a message asking it to open an issue in its repository. Say what you saw, how to reproduce it, and which version you use.
+   - If no agent is running for that library, tell the overseer instead.
+   - Do not open the issue or edit the other repository yourself; the agent that owns it does that.
 
 ## Pull Request & Scope Management
 
