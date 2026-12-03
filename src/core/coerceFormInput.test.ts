@@ -277,4 +277,51 @@ describe("coerceFormInput", () => {
       expect("barcode" in cleared).toBe(false);
     });
   });
+
+  describe("numbers", () => {
+    it("should read plain decimal notations", () => {
+      const shape = { values: z.array(z.number()) };
+      const input = { values: ["12", "-3", "+4", "0.5", ".5", "5.", "1e3", "2.5E-2", " 7 ", "007", "-0"] };
+      expect(coerceFormInput(shape, input)).toEqual({ values: [12, -3, 4, 0.5, 0.5, 5, 1000, 0.025, 7, 7, -0] });
+    });
+
+    it("should leave partial or foreign numbers as they are for the schema to reject", () => {
+      const schema = z.object({ values: z.array(z.number()) });
+      const raw = [
+        "12abc",
+        "1,5",
+        "1.000,5",
+        "0x10",
+        "0b1",
+        "0o7",
+        "Infinity",
+        "-Infinity",
+        "NaN",
+        "1e",
+        "e3",
+        ".",
+        "-",
+        "1 2",
+        "1_000",
+        " ",
+      ];
+      const input = coerceFormInput(schema.shape, { values: raw });
+      expect(input).toEqual({ values: raw });
+      const result = schema.safeParse(input);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues).toHaveLength(raw.length);
+    });
+
+    it("should let the schema reject a number too large to represent", () => {
+      const schema = z.object({ count: z.number() });
+      const input = coerceFormInput(schema.shape, { count: "1e400" });
+      expect(input).toEqual({ count: Infinity });
+      expect(schema.safeParse(input).success).toBe(false);
+    });
+
+    it("should keep non-string values as they are", () => {
+      const shape = { count: z.number() };
+      expect(coerceFormInput(shape, { count: 5 })).toEqual({ count: 5 });
+    });
+  });
 });
