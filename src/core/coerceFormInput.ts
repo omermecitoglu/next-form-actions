@@ -1,4 +1,4 @@
-import type { $ZodType } from "zod/v4/core";
+import { type $ZodType, safeParse } from "zod/v4/core";
 
 type LooseDef = {
   type: string,
@@ -6,42 +6,88 @@ type LooseDef = {
   in?: $ZodType,
   element?: $ZodType,
   getter?: () => $ZodType,
+  format?: string,
+  checks?: { _zod: { def: { check?: string } } }[],
+};
+
+type Unwrapped = {
+  /** The innermost schema, which decides the value's type. */
+  schema: $ZodType,
+  /** Whether a nullable wrapper was passed on the way. */
+  nullable: boolean,
 };
 
 /**
  * Strips wrappers (optional, default, pipe, ...) to find the schema that decides the value's type.
  * @param schema - The schema of a single field.
- * @returns The innermost schema.
+ * @param nullable - Whether a nullable wrapper was already passed.
+ * @returns The innermost schema, and whether the field accepts null.
  */
-function unwrap(schema: $ZodType): $ZodType {
+function unwrap(schema: $ZodType, nullable = false): Unwrapped {
   const def = schema._zod.def as LooseDef;
   switch (def.type) {
-    case "optional":
     case "nullable":
+      return def.innerType ? unwrap(def.innerType, true) : { schema, nullable: true };
+    case "optional":
     case "default":
     case "prefault":
     case "catch":
     case "readonly":
     case "nonoptional":
-      return def.innerType ? unwrap(def.innerType) : schema;
+      return def.innerType ? unwrap(def.innerType, nullable) : { schema, nullable };
     case "pipe":
-      return def.in ? unwrap(def.in) : schema;
+      return def.in ? unwrap(def.in, nullable) : { schema, nullable };
     case "lazy":
-      return def.getter ? unwrap(def.getter()) : schema;
+      return def.getter ? unwrap(def.getter(), nullable) : { schema, nullable };
     default:
-      return schema;
+      return { schema, nullable };
+  }
+}
+
+/**
+ * Tells whether an empty string can't be a real value of the schema, so an empty input means "no value".
+ * Plain strings keep "": it is a real string value. Strings with a format (email, ISO date, ...) count as empty only
+ * if "" fails the schema.
+ * @param schema - The innermost schema of the field.
+ * @returns Whether "" should become null or undefined.
+ */
+function isEmptyMeaningless(schema: $ZodType): boolean {
+  const def = schema._zod.def as LooseDef;
+  switch (def.type) {
+    case "number":
+    case "bigint":
+    case "boolean":
+    case "date":
+      return true;
+    case "enum":
+    case "literal":
+      return !schema._zod.values?.has("");
+    case "string": {
+      const hasFormat = def.format !== undefined || !!def.checks?.some(check => check._zod.def.check === "string_format");
+      if (!hasFormat) return false;
+      try {
+        return !safeParse(schema, "").success;
+      } catch {
+        // async refinements can't run here; leave the value to the schema
+        return false;
+      }
+    }
+    default:
+      return false;
   }
 }
 
 /**
  * Converts a single form value to the type its schema expects. Values that can't be converted are left as they are,
- * so the schema can report them.
+ * so the schema can report them. An empty string becomes null (nullable fields) or undefined when the field's type
+ * can't hold "".
  * @param schema - The schema of the field.
  * @param value - The raw form value.
  * @returns The converted value.
  */
 function coerceValue(schema: $ZodType, value: unknown): unknown {
-  const def = unwrap(schema)._zod.def as LooseDef;
+  const inner = unwrap(schema);
+  const def = inner.schema._zod.def as LooseDef;
   if (def.type === "array") {
     if (value === undefined) return value;
     const items = Array.isArray(value) ? value : [value];
@@ -50,6 +96,10 @@ function coerceValue(schema: $ZodType, value: unknown): unknown {
   if (Array.isArray(value)) {
     // a repeated key on a single-value field: the last value wins, as with Object.fromEntries
     return coerceValue(schema, value.at(-1));
+  }
+  if (value === "" && isEmptyMeaningless(inner.schema)) {
+    // undefined would mean "unchanged" to a patch (onlyDirty), so a field that accepts null is cleared with null
+    return inner.nullable ? null : undefined;
   }
   switch (def.type) {
     case "number":
