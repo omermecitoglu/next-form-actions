@@ -236,9 +236,48 @@ describe("coerceFormInput", () => {
       });
     });
 
-    it("should leave unions as they are", () => {
-      const shape = { count: z.union([z.number(), z.null()]), either: z.number().or(z.string()) };
-      expect(coerce(shape, { count: "", either: "" })).toEqual({ count: "", either: "" });
+    it("should turn an empty nullable union into null when \"\" can't be a value", () => {
+      const shape = {
+        destination: z.union([z.enum(["omer-bni", "cash-register"]), z.null()]).optional(),
+        reversed: z.union([z.null(), z.enum(["a", "b"])]),
+        count: z.union([z.number(), z.null()]),
+        date: z.union([z.iso.date(), z.null()]),
+        multi: z.union([z.literal("a"), z.literal("b"), z.null()]),
+        multiWithEmpty: z.union([z.literal("a"), z.literal(""), z.null()]),
+        text: z.union([z.string(), z.null()]),
+        enumWithEmpty: z.union([z.enum(["", "a"]), z.null()]),
+        either: z.number().or(z.string()),
+      };
+      const input = {
+        destination: "",
+        reversed: "",
+        count: "",
+        date: "",
+        multi: "",
+        multiWithEmpty: "",
+        text: "",
+        enumWithEmpty: "",
+        either: "",
+      };
+      expect(coerce(shape, input)).toEqual({
+        destination: null,
+        reversed: null,
+        count: null,
+        date: null,
+        multi: null,
+        multiWithEmpty: "",
+        text: "",
+        enumWithEmpty: "",
+        either: "",
+      });
+    });
+
+    it("should convert non-empty values inside a single-type nullable union", () => {
+      const shape = {
+        count: z.union([z.number(), z.null()]),
+        flag: z.union([z.boolean(), z.null()]),
+      };
+      expect(coerce(shape, { count: "42", flag: "true" })).toEqual({ count: 42, flag: true });
     });
 
     it("should convert empty items of an array field one by one", () => {

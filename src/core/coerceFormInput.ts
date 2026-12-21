@@ -5,6 +5,7 @@ type LooseDef = {
   innerType?: $ZodType,
   in?: $ZodType,
   element?: $ZodType,
+  options?: $ZodType[],
   getter?: () => $ZodType,
   format?: string,
   checks?: { _zod: { def: { check?: string } } }[],
@@ -39,6 +40,15 @@ function unwrap(schema: $ZodType, nullable = false): Unwrapped {
       return def.in ? unwrap(def.in, nullable) : { schema, nullable };
     case "lazy":
       return def.getter ? unwrap(def.getter(), nullable) : { schema, nullable };
+    case "union": {
+      if (!def.options) return { schema, nullable };
+      const nonNull = def.options.filter(option => (option._zod.def as LooseDef).type !== "null");
+      const hasNull = nonNull.length < def.options.length;
+      if (hasNull && nonNull.length === 1) {
+        return unwrap(nonNull[0] as $ZodType, true);
+      }
+      return { schema, nullable: nullable || hasNull };
+    }
     default:
       return { schema, nullable };
   }
@@ -71,6 +81,11 @@ function isEmptyMeaningless(schema: $ZodType): boolean {
         // async refinements can't run here; leave the value to the schema
         return false;
       }
+    }
+    case "union": {
+      if (!def.options?.length) return false;
+      const nonNull = def.options.filter(option => (option._zod.def as LooseDef).type !== "null");
+      return nonNull.length > 0 && nonNull.every(option => isEmptyMeaningless(unwrap(option).schema));
     }
     default:
       return false;
