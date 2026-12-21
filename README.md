@@ -60,10 +60,10 @@ A blank input is sent as `""`. When `""` can't be a value of the field's type, i
 | Field schema | `""` becomes |
 |---|---|
 | `z.number()`, `z.boolean()`, `z.bigint()`, `z.date()`, `z.enum([...])` | `undefined` |
-| the same, wrapped in `.nullable()` or `.nullish()` | `null` |
+| the same, wrapped in `.nullable()`, `.nullish()`, or `z.union([T, z.null()])` | `null` |
 | a string format (`z.email()`, `z.iso.date()`, `z.string().startsWith(...)`, ...) that rejects `""` | `undefined`, or `null` if nullable |
 | `z.string()`, with or without `.nullable()` or `.min()` | `""` (kept: it is a real string value) |
-| an enum or literal that has `""` as a value, or a union | `""` (kept) |
+| an enum or literal that has `""` as a value, or a union containing a type that accepts `""` | `""` (kept) |
 
 Nullable fields get `null` so that a cleared field stays different from a missing one (in patch forms that send only the changed fields, a missing field means "unchanged"). To store `null` for an empty plain string, handle it in the schema, e.g. `z.preprocess(value => value === "" ? null : value, z.string().nullable())`.
 
